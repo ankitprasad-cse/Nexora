@@ -1,0 +1,24 @@
+[project]
+name = "nexora-backend"
+version = "0.2.0"
+description = "Nexora — Your Knowledge. Beyond Limits. FastAPI + Neon pgvector + Gemini RAG backend."
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra -q"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+# Keep applied Alembic migrations 0001-0006 byte-for-byte immutable.
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+# B008: FastAPI Query(...) defaults are idiomatic on endpoints.
+# UP042: preserve existing (str, Enum) semantics for ORM/PostgreSQL enums.
+# UP046/UP047: preserve requires-python = ">=3.11" (PEP 695 requires 3.12+).
+ignore = ["B008", "UP042", "UP046", "UP047"]

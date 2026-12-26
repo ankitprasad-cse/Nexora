@@ -1,0 +1,5 @@
+{
+  "summary": "Phase 6 final security summary and step-by-step verification traces for Clerk JWT validation, JWKS client caching, Svix raw-body webhook handling, workspace isolation, last-owner protection, and hashed invitation lifecycles.",
+  "updatedAt": "2026-12-19T07:07:52.244746987Z",
+  "userFacing": true
+}

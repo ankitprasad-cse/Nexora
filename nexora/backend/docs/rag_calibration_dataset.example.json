@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "dataset_id": "example-synthetic-v1",
+  "description": "Synthetic placeholder dataset demonstrating the Phase 17 M4 evaluation format.",
+  "queries": [
+    {
+      "query_id": "q-001",
+      "query": "How does hybrid RRF preserve keyword-only retrieval matches?",
+      "expected_chunk_ids": [
+        "00000000-0000-0000-0000-000000000101"
+      ],
+      "expected_document_ids": [
+        "00000000-0000-0000-0000-000000000010"
+      ],
+      "expect_empty": false,
+      "collection_id": null,
+      "document_ids": null,
+      "format": null,
+      "tag_ids": null
+    },
+    {
+      "query_id": "q-002",
+      "query": "Which cosine distance formula converts pgvector scores to unit similarity?",
+      "expected_chunk_ids": [
+        "00000000-0000-0000-0000-000000000102"
+      ],
+      "expected_document_ids": [
+        "00000000-0000-0000-0000-000000000010"
+      ],
+      "expect_empty": false
+    },
+    {
+      "query_id": "q-neg-001",
+      "query": "What is the cafeteria lunch schedule on Fridays?",
+      "expected_chunk_ids": [],
+      "expected_document_ids": [],
+      "expect_empty": true
+    }
+  ]
+}

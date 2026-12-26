@@ -1,0 +1,8 @@
+{
+  "name": "Remix Nexora",
+  "description": "Your Knowledge. Beyond Limits. An AI-powered personal and collaborative knowledge management platform built with React, Vite, TypeScript, and a Python FastAPI + Neon pgvector backend blueprint.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

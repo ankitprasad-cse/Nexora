@@ -1,0 +1,25 @@
+# Secrets and local environment files (never copy into image layers)
+.env
+.env.*
+
+# Dependencies & build output
+node_modules/
+dist/
+coverage/
+
+# Backend & infra directories excluded from frontend build context
+backend/
+deploy/nginx/reverse-proxy.conf
+docs/
+
+# VCS, editor & workspace metadata
+.git/
+.gitignore
+.github/
+.aistudio/
+.vscode/
+.idea/
+*.log
+Dockerfile*
+docker-compose*.yml
+.dockerignore

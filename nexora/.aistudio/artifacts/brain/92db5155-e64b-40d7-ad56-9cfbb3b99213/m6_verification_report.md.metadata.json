@@ -1,0 +1,5 @@
+{
+  "summary":  "Final Phase 17 M6 verification report after applying all H3 security pins (5 top-level multi-arch Docker image digests across 7 refs, 6 GitHub Actions 40-char commit SHAs across 11 uses: lines), updating M5 packaging assertions to enforce pinned values instead of placeholder markers, re-running all available local frontend and static checks (all PASS, zero vulnerabilities, zero lockfile drift), and honestly retaining BLOCKED status for backend Python 3.12, Docker/L5/nginx -t, Compose 2-replica, local pgvector, staging Neon, and live Clerk/R2/Gemini checks. Overall verdict: NOT READY.",
+  "updatedAt":  "2026-12-24T08:51:47.072025860Z",
+  "userFacing":  true
+}

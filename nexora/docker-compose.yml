@@ -1,0 +1,203 @@
+# Nexora Local 2-Replica Smoke Stack (Phase 17 M5)
+#
+# Usage (requires Docker Compose v2.24+ for `env_file.required: false`):
+#   External Neon PostgreSQL (default, configured in ./backend/.env):
+#     docker compose up --build
+#
+#   Optional self-contained local pgvector database profile:
+#     1) Put required local-only values in ./backend/.env (or pass them via a
+#        Compose override file). Shell-exported variables are NOT automatically
+#        forwarded into backend-1/backend-2 because empty-default `environment:`
+#        mappings are intentionally omitted so they cannot clobber ./backend/.env:
+#          python -c "import secrets; print(secrets.token_urlsafe(32))"
+#          APP_ENV=staging
+#          RATE_LIMIT_BACKEND=postgres
+#          RATE_LIMIT_HMAC_SECRET=<generated-local-only-secret>
+#          DATABASE_URL=postgresql+psycopg://nexora:nexora-local-dev-only@local-db:5432/nexora
+#     2) Start local-db and run Alembic migrations BEFORE starting backend replicas:
+#          docker compose --profile local-db up -d local-db
+#          docker compose --profile local-db run --rm backend-1 alembic upgrade head
+#          docker compose --profile local-db up --build
+#
+# External base images pinned to verified top-level multi-arch OCI index digests
+# (resolved from registry-1.docker.io at 2026-12-24T08:42:38Z).
+#
+# Security & network isolation:
+#   - ONLY reverse-proxy publishes a host port, bound to loopback 127.0.0.1:8080.
+#   - backend-1, backend-2, frontend, and local-db expose ZERO host ports.
+#   - reverse-proxy has pinned static IP 172.28.10.2 on proxy_net (172.28.10.0/24),
+#     matching the narrow TRUSTED_PROXY_CIDRS="172.28.10.2/32" on both replicas.
+#
+# Shutdown timing budget (SIGTERM):
+#   - Docker stop_grace_period: 35s
+#   - Uvicorn --timeout-graceful-shutdown: 15s (HTTP drain)
+#   - FastAPI lifespan sweeper drain: 10s (then cancel + dispose_engine_if_idle;
+#     deferred with a warning if a tracked worker thread remains active)
+#   - Safety margin before SIGKILL: 10s
+
+name: nexora-smoke
+
+x-backend-common: &backend-common
+  build:
+    context: ./backend
+    dockerfile: Dockerfile
+  # All app settings (DATABASE_URL, APP_ENV, RATE_LIMIT_BACKEND,
+  # RATE_LIMIT_HMAC_SECRET, CORS_ORIGINS, CLERK_*, R2_*, GEMINI_API_KEY) flow
+  # from ./backend/.env (or host environment when injected directly via Compose
+  # overrides). Do NOT add empty-default `${VAR:-}` entries under `environment:`
+  # because Docker Compose lets `environment:` override `env_file:`.
+  env_file:
+    - path: ./backend/.env
+      required: false
+  environment:
+    # Topology-forced overrides required for the local 2-replica proxy network.
+    TRUSTED_PROXY_CIDRS: "172.28.10.2/32"
+    # 1 worker per smoke-stack replica => 2 workers total (<= 20 DB connections at
+    # default pool_size=5 + max_overflow=5). Production defaults remain configurable
+    # in backend/Dockerfile (UVICORN_WORKERS=2).
+    UVICORN_WORKERS: "1"
+    UVICORN_GRACEFUL_SHUTDOWN_SECONDS: "15"
+  # 35s > 15s Uvicorn graceful shutdown + 10s lifespan sweeper drain + engine disposal.
+  stop_grace_period: 35s
+  read_only: true
+  tmpfs:
+    - /tmp:size=128m,nosuid,noexec
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  healthcheck:
+    test:
+      [
+        "CMD",
+        "python",
+        "-c",
+        "import sys, urllib.request; r = urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/live', timeout=3); sys.exit(0 if r.status == 200 else 1)",
+      ]
+    interval: 15s
+    timeout: 5s
+    start_period: 20s
+    retries: 3
+  networks:
+    - proxy_net
+    - egress_net
+  restart: unless-stopped
+
+services:
+  backend-1:
+    <<: *backend-common
+    container_name: nexora-backend-1
+
+  backend-2:
+    <<: *backend-common
+    container_name: nexora-backend-2
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      args:
+        VITE_API_BASE_URL: /api/v1
+        VITE_CLERK_PUBLISHABLE_KEY: ${VITE_CLERK_PUBLISHABLE_KEY:-}
+    container_name: nexora-frontend
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,nosuid,noexec
+      - /var/cache/nginx:size=32m,nosuid,noexec
+      - /var/run:size=8m,nosuid,noexec
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    networks:
+      - proxy_net
+    restart: unless-stopped
+
+  reverse-proxy:
+    # Requires OSS Nginx >= 1.27.3 for upstream zone + server resolve.
+    image: nginxinc/nginx-unprivileged:1.27-alpine@sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0
+    container_name: nexora-reverse-proxy
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./deploy/nginx/reverse-proxy.conf:/etc/nginx/conf.d/default.conf:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,nosuid,noexec
+      - /var/cache/nginx:size=32m,nosuid,noexec
+      - /var/run:size=8m,nosuid,noexec
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    depends_on:
+      backend-1:
+        condition: service_healthy
+      backend-2:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    stop_grace_period: 20s
+    networks:
+      proxy_net:
+        ipv4_address: 172.28.10.2
+    restart: unless-stopped
+
+  # Optional local PostgreSQL + pgvector service for offline smoke tests.
+  # Never enable in staging or production. Zero host ports are published.
+  # Start and migrate this service first (see usage header above) before bringing
+  # up backend-1 / backend-2 so backends do not see an unmigrated database.
+  # PostgreSQL entrypoint drops privileges via gosu, so keep standard container caps
+  # for local-db while disabling privilege escalation via no-new-privileges.
+  local-db:
+    profiles: ["local-db"]
+    image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+    container_name: nexora-local-db
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_USER: ${LOCAL_POSTGRES_USER:-nexora}
+      POSTGRES_PASSWORD: ${LOCAL_POSTGRES_PASSWORD:-nexora-local-dev-only}
+      POSTGRES_DB: ${LOCAL_POSTGRES_DB:-nexora}
+    volumes:
+      - nexora_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${LOCAL_POSTGRES_USER:-nexora} -d ${LOCAL_POSTGRES_DB:-nexora}",
+        ]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
+    networks:
+      - egress_net
+    restart: unless-stopped
+
+networks:
+  proxy_net:
+    driver: bridge
+    ipam:
+      config:
+        # Restrict dynamic IPAM allocation away from reverse-proxy's static 172.28.10.2
+        # because backends/frontend start first due to depends_on.
+        - subnet: 172.28.10.0/24
+          ip_range: 172.28.10.128/25
+  egress_net:
+    driver: bridge
+
+volumes:
+  nexora_pgdata:

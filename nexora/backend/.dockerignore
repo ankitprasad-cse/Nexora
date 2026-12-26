@@ -1,0 +1,29 @@
+# Secrets and local environment files (never copy into image layers)
+.env
+.env.*
+
+# Virtual environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.so
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Tests, docs, and local artifacts
+tests/
+docs/
+*.log
+*.sqlite
+*.sqlite3
+*.db
+
+# VCS & container metadata
+.git/
+.gitignore
+Dockerfile
+.dockerignore

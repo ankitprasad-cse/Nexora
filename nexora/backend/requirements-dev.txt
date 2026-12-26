@@ -1,0 +1,14 @@
+# ==============================================================================
+# Nexora FastAPI Backend — Development, Testing & CI Dependencies
+# Install inside an activated virtual environment:
+#   pip install -r requirements-dev.txt
+# Never installed inside the runtime Docker image (backend/Dockerfile uses
+# requirements.txt only).
+# ==============================================================================
+
+-r requirements.txt
+
+# Testing & code quality (dev/CI only — never installed in runtime Docker image)
+pytest>=9.0.3,<10.0.0
+pytest-asyncio>=1.5.0,<2.0.0
+ruff>=0.8.0,<1.0.0
